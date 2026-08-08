@@ -18,8 +18,9 @@ identifiers and copyright notices.
 
 ## insn_bench_aarch64
 
-- Upstream: <https://github.com/ocxtal/insn_bench_aarch64>
-- Snapshot: `2f093eb694b1c418c92641d6968604df7ed59313`
+- Author: [Hajime Suzuki (`@ocxtal`)](https://github.com/ocxtal)
+- Upstream: [ocxtal/insn_bench_aarch64](https://github.com/ocxtal/insn_bench_aarch64)
+- Vendored snapshot: [`2f093eb694b1c418c92641d6968604df7ed59313`](https://github.com/ocxtal/insn_bench_aarch64/commit/2f093eb694b1c418c92641d6968604df7ed59313)
 - Copyright: Hajime Suzuki (2021-2022)
 - License: MIT; see `LICENSES/insn_bench_aarch64-MIT.txt`.
 
