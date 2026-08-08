@@ -1,0 +1,42 @@
+# timestamp=20260809-005532
+# hostname=raspberrypi
+# affinity=3
+# governor=performance
+# compiler=gcc (Debian 14.2.0-19) 14.2.0
+# kernel=Linux raspberrypi 6.12.47+rpt-rpi-2712 #1 SMP PREEMPT Debian 1:6.12.47-1+rpt1 (2025-09-16) aarch64 GNU/Linux
+# cpu=Cortex-A76
+# stepping=r4p1
+# throttled=throttled=0x0
+# temperature=temp=61.5'C
+
+# perf_round=1
+# harness=aarch64-bench-hal
+# counter=PERF_COUNT_HW_CPU_CYCLES
+# iterations=250000
+# repeats=31
+# warmups=5
+# columns=name mode target_insn_per_iter p10_total median_total p90_total median_cycles_per_iter median_cycles_per_target notes
+name                       mode               insn/iter      p10_total   median_total      p90_total    cycles/iter  cycles/target notes
+empty                      loop-control               0         250092         250092         250092        1.00037              - subs+b.ne only
+smull_h_tp                 throughput                 8        2000082        2000082        2000115        8.00033        1.00004 8 independent 16x16->32 SMULL
+smull_s_tp                 throughput                 8        2000084        2000085        2000112        8.00034        1.00004 8 independent 32x32->64 SMULL
+smlal_h_tp                 throughput                 8        2000088        2000088        2000117        8.00035        1.00004 8 accumulator streams, 16x16->32
+smlal_s_tp                 throughput                 8        2000085        2000088        2000114        8.00035        1.00004 8 accumulator streams, 32x32->64
+shl_h_tp                   V1-control                 8        2000083        2000083        2000110        8.00033        1.00004 8 independent SHL-immediate (SWOG: V1)
+shl_s_tp                   V1-control                 8        2000083        2000083        2000110        8.00033        1.00004 8 independent SHL-immediate (SWOG: V1)
+smull_smlal_h_mix_tp       mixed-throughput           8        2000082        2000085        2000109        8.00034        1.00004 1:1 independent SMULL/SMLAL
+smull_smlal_s_mix_tp       mixed-throughput           8        2000085        2000085        2000112        8.00034        1.00004 1:1 independent SMULL/SMLAL
+smull_shl_h_mix_tp         V0+V1-probe                8        1000084        1000084        1000113        4.00034        0.50004 1:1 independent SMULL/SHL
+smull_shl_s_mix_tp         V0+V1-probe                8        1000084        1000084        1000089        4.00034        0.50004 1:1 independent SMULL/SHL
+smlal_shl_h_mix_tp         V0+V1-probe                8        1000087        1000087        1000094        4.00035        0.50004 1:1 independent SMLAL/SHL
+smlal_shl_s_mix_tp         V0+V1-probe                8        1000087        1000087        1000092        4.00035        0.50004 1:1 independent SMLAL/SHL
+smull_h_muldep             latency                    8        8000067        8000085        8000093       32.00034        4.00004 SMULL result feeds next multiplicand
+smull_s_muldep             latency                    8        8000064        8000083        8000090       32.00033        4.00004 SMULL result feeds next multiplicand
+smlal_h_muldep             latency                    8        8000067        8000085        8000105       32.00034        4.00004 SMLAL result feeds next multiplicand
+smlal_s_muldep             latency                    8        8000067        8000085        8000089       32.00034        4.00004 SMLAL result feeds next multiplicand
+smlal_h_accdep             acc-forwarding             8        2000093        2000093        2000124        8.00037        1.00005 only accumulator is loop-carried
+smlal_s_accdep             acc-forwarding             8        2000081        2000084        2000111        8.00034        1.00004 only accumulator is loop-carried
+smull_smlal_h_alt          cross-latency              8        7000064        7000083        7000086       28.00033        3.50004 4 closed SMULL/SMLAL pairs
+smull_smlal_s_alt          cross-latency              8        7000064        7000083        7000089       28.00033        3.50004 4 closed SMULL/SMLAL pairs
+# final_throttled=throttled=0x0
+# final_temperature=temp=60.9'C

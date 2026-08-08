@@ -1,0 +1,28 @@
+# macOS metadata
+.DS_Store
+._*
+.AppleDouble
+__MACOSX/
+
+# Editors and language caches
+*~
+*.swp
+*.tmp
+.vscode/
+.idea/
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local archives and build products
+*.tar.gz
+/build/
+/frameworks/insn_bench_aarch64/src/insn_bench_aarch64
+/frameworks/insn_bench_aarch64/extra/portcap
+/frameworks/insn_bench_aarch64/xbyak_aarch64/lib/libxbyak_aarch64.a
+
+# New benchmark runs are local by default. Keep only the canonical published run.
+/results/*
+!/results/perf-20260809-005532.txt
+!/results/ocxtal-20260809-005532.txt
+!/results/perf-disasm-20260809-005532.txt

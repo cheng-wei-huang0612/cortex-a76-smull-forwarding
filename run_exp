@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage: ./run_exp
+
+Build and run both SMULL/SMLAL microbenchmark methods on this machine.
+
+Environment overrides:
+  BENCH_CPU=3             CPU on which both benchmarks are pinned
+  PERF_ROUNDS=5           complete hardware-counter rounds
+  OCXTAL_ROUNDS=5         complete relative-time rounds
+  PERF_ITERATIONS=250000  loop iterations per perf sample
+  PERF_REPEATS=31         samples per perf benchmark (1..101)
+  PERF_WARMUPS=5          warm-up samples per perf benchmark (1..101)
+  CLEAN_BUILD=0           set to 1 to rebuild from clean sources
+  SET_GOVERNOR=1          set performance governor during measurement
+EOF
+}
+
+if [[ ${1:-} == "--help" || ${1:-} == "-h" ]]; then
+  usage
+  exit 0
+fi
+if (( $# != 0 )); then
+  usage >&2
+  exit 2
+fi
+
+BENCH_CPU="${BENCH_CPU:-3}"
+PERF_ROUNDS="${PERF_ROUNDS:-5}"
+OCXTAL_ROUNDS="${OCXTAL_ROUNDS:-5}"
+PERF_ITERATIONS="${PERF_ITERATIONS:-250000}"
+PERF_REPEATS="${PERF_REPEATS:-31}"
+PERF_WARMUPS="${PERF_WARMUPS:-5}"
+CLEAN_BUILD="${CLEAN_BUILD:-0}"
+SET_GOVERNOR="${SET_GOVERNOR:-1}"
+
+die() {
+  echo "run_exp: $*" >&2
+  exit 1
+}
+
+require_positive_integer() {
+  local name="$1"
+  local value="$2"
+  [[ "$value" =~ ^[1-9][0-9]*$ ]] || die "$name must be a positive integer (got: $value)"
+}
+
+require_nonnegative_integer() {
+  local name="$1"
+  local value="$2"
+  [[ "$value" =~ ^[0-9]+$ ]] || die "$name must be a nonnegative integer (got: $value)"
+}
+
+require_boolean() {
+  local name="$1"
+  local value="$2"
+  [[ "$value" == "0" || "$value" == "1" ]] || die "$name must be 0 or 1 (got: $value)"
+}
+
+for tool in make gcc g++ objdump taskset lscpu tee python3; do
+  command -v "$tool" >/dev/null 2>&1 || die "required command not found: $tool"
+done
+
+case "$(uname -m)" in
+  aarch64|arm64) ;;
+  *) die "this experiment must run natively on AArch64 (uname -m: $(uname -m))" ;;
+esac
+
+require_nonnegative_integer BENCH_CPU "$BENCH_CPU"
+require_positive_integer PERF_ROUNDS "$PERF_ROUNDS"
+require_positive_integer OCXTAL_ROUNDS "$OCXTAL_ROUNDS"
+require_positive_integer PERF_ITERATIONS "$PERF_ITERATIONS"
+require_positive_integer PERF_REPEATS "$PERF_REPEATS"
+require_positive_integer PERF_WARMUPS "$PERF_WARMUPS"
+require_boolean CLEAN_BUILD "$CLEAN_BUILD"
+require_boolean SET_GOVERNOR "$SET_GOVERNOR"
+
+(( PERF_REPEATS <= 101 )) || die "PERF_REPEATS must not exceed 101"
+(( PERF_WARMUPS <= 101 )) || die "PERF_WARMUPS must not exceed 101"
+taskset -c "$BENCH_CPU" true 2>/dev/null || die "CPU $BENCH_CPU is not available for affinity"
+
+cd "$PROJECT_DIR"
+
+if [[ "$CLEAN_BUILD" == "1" ]]; then
+  make clean
+fi
+
+echo "[1/4] Building the two self-contained benchmark paths"
+make CYCLES=PERF all
+make CYCLES=PERF perf-disasm
+
+governor_file="/sys/devices/system/cpu/cpu${BENCH_CPU}/cpufreq/scaling_governor"
+original_governor=""
+SUDO=()
+can_set_governor=0
+
+echo "[2/4] Preparing local CPU governor control"
+if [[ "$SET_GOVERNOR" == "0" ]]; then
+  echo "CPU governor changes disabled by SET_GOVERNOR=0"
+elif [[ ! -r "$governor_file" ]]; then
+  echo "run_exp: warning: CPU governor interface unavailable; continuing without changing it" >&2
+elif (( EUID == 0 )); then
+  can_set_governor=1
+elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+  SUDO=(sudo -n)
+  can_set_governor=1
+elif command -v sudo >/dev/null 2>&1 && [[ -t 0 ]]; then
+  echo "Local sudo permission is needed only to select the performance governor."
+  sudo -v
+  SUDO=(sudo -n)
+  can_set_governor=1
+else
+  echo "run_exp: warning: no interactive or passwordless sudo; continuing with the current governor" >&2
+fi
+
+restore_environment() {
+  if [[ -n "$original_governor" && -e "$governor_file" ]]; then
+    printf '%s\n' "$original_governor" | "${SUDO[@]}" tee "$governor_file" >/dev/null 2>&1 || {
+      echo "run_exp: warning: could not restore governor to $original_governor" >&2
+    }
+  fi
+}
+trap restore_environment EXIT
+
+if [[ "$can_set_governor" == "1" ]]; then
+  original_governor="$(<"$governor_file")"
+  if ! printf '%s\n' performance | "${SUDO[@]}" tee "$governor_file" >/dev/null; then
+    echo "run_exp: warning: could not select the performance governor; continuing unchanged" >&2
+    original_governor=""
+  fi
+fi
+
+timestamp="$(date +%Y%m%d-%H%M%S)"
+mkdir -p results
+perf_file="results/perf-${timestamp}.txt"
+ocxtal_file="results/ocxtal-${timestamp}.txt"
+perf_disasm_file="results/perf-disasm-${timestamp}.txt"
+
+current_governor() {
+  if [[ -r "$governor_file" ]]; then
+    cat "$governor_file"
+  else
+    echo unavailable
+  fi
+}
+
+metadata() {
+  echo "# timestamp=$timestamp"
+  echo "# hostname=$(hostname)"
+  echo "# affinity=$BENCH_CPU"
+  echo "# governor=$(current_governor)"
+  echo "# compiler=$(gcc --version | head -n 1)"
+  echo "# kernel=$(uname -a)"
+  echo "# cpu=$(lscpu | awk -F: '/Model name/ {gsub(/^[[:space:]]+/, "", $2); print $2; exit}')"
+  echo "# stepping=$(lscpu | awk -F: '/Stepping/ {gsub(/^[[:space:]]+/, "", $2); print $2; exit}')"
+  echo "# throttled=$(vcgencmd get_throttled 2>/dev/null || echo unavailable)"
+  echo "# temperature=$(vcgencmd measure_temp 2>/dev/null || echo unavailable)"
+}
+
+echo "[3/4] Running $PERF_ROUNDS hardware-cycle round(s) on CPU $BENCH_CPU"
+{
+  metadata
+  for ((round = 1; round <= PERF_ROUNDS; ++round)); do
+    echo
+    echo "# perf_round=$round"
+    taskset -c "$BENCH_CPU" ./build/perf_smullforwarding \
+      --iterations "$PERF_ITERATIONS" \
+      --repeats "$PERF_REPEATS" \
+      --warmups "$PERF_WARMUPS"
+  done
+  echo "# final_throttled=$(vcgencmd get_throttled 2>/dev/null || echo unavailable)"
+  echo "# final_temperature=$(vcgencmd measure_temp 2>/dev/null || echo unavailable)"
+} | tee "$perf_file"
+
+echo "[4/4] Running $OCXTAL_ROUNDS relative-time round(s) on CPU $BENCH_CPU"
+{
+  metadata
+  for ((round = 1; round <= OCXTAL_ROUNDS; ++round)); do
+    echo
+    echo "# ocxtal_round=$round"
+    taskset -c "$BENCH_CPU" \
+      ./frameworks/insn_bench_aarch64/src/insn_bench_aarch64 -m
+  done
+  echo "# final_throttled=$(vcgencmd get_throttled 2>/dev/null || echo unavailable)"
+  echo "# final_temperature=$(vcgencmd measure_temp 2>/dev/null || echo unavailable)"
+} | tee "$ocxtal_file"
+
+cp build/perf_smullforwarding.disasm "$perf_disasm_file"
+
+echo
+echo "Experiment complete."
+echo "  perf:        $perf_file"
+echo "  ocxtal:      $ocxtal_file"
+echo "  disassembly: $perf_disasm_file"
+echo
+./scripts/summarize.py --perf "$perf_file" --ocxtal "$ocxtal_file"
