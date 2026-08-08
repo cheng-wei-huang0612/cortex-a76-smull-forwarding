@@ -31,7 +31,9 @@ available to control the CPU-frequency governor.
 
 ### `frameworks/insn_bench_aarch64/`: ocxtal relative-time method
 
-The second harness is ocxtal's `insn_bench_aarch64`. It reads
+The second harness is
+[`insn_bench_aarch64`](https://github.com/ocxtal/insn_bench_aarch64), created
+by [Hajime Suzuki (`@ocxtal`)](https://github.com/ocxtal). It reads
 `CLOCK_MONOTONIC`, estimates CPU frequency from a dependent scalar `add` chain
 assuming 1-cycle `add` latency, then converts elapsed time into cycles. A
 focused source file was added so the output contains only the signed widening
@@ -190,7 +192,7 @@ Vendored components retain their upstream licenses; see
   <https://documentation-service.arm.com/static/61c1f57d2183326f217720de>
 - mkannwischer, `aarch64-bench`:
   <https://github.com/mkannwischer/aarch64-bench>
-- ocxtal, `insn_bench_aarch64`:
+- Hajime Suzuki (`@ocxtal`), `insn_bench_aarch64`:
   <https://github.com/ocxtal/insn_bench_aarch64>
 - Independent Neoverse N1/A76-family ocxtal result:
   <https://github.com/ocxtal/insn_bench_aarch64/blob/master/results/gcp_ampere_altra.md>
